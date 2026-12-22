@@ -1,13 +1,13 @@
 name: Build unsigned IPA
 
 # 没有 Mac 也能出 ipa：把工程推到 GitHub，这条流水线在云端 macOS 上编译，
-# 然后把未签名 ipa 挂到 Release 里，任何人（包括「全能签」）都能直接下载。
+# 然后把未签名 ipa 挂到 Release 里，任何设备（比如「全能签」）都能直接下载。
 #
 # 下载直链（仓库公开时无需登录）：
-#   https://github.com/<你的用户名>/<仓库名>/releases/download/v1.0/ChessCapture-unsigned.ipa
+#   https://github.com/<用户名>/<仓库名>/releases/download/v1.0/ChessCapture-unsigned.ipa
 #
-# 注意：ScreenCaptureKit 的 SCContentSharingPicker 需要 iOS 27 SDK，
-# runner 必须带 Xcode 27。若 macos-latest 落后，改成更新的镜像标签。
+# 注意：工程 Deployment Target 是 iOS 27.0，需要 iOS 27 SDK，
+# 所以 runner 必须用 xcode-27 标签（macos-26 只有 iOS 26 SDK）。
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -27,10 +27,13 @@ jobs:
       - name: 显示编译环境
         run: |
           xcodebuild -version
+          echo "--- iphoneos SDK ---"
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: 编译（不签名）
         run: |
+          set -o pipefail
+          mkdir -p build
           xcodebuild \
             -project ChessCapture.xcodeproj \
             -scheme ChessCapture \
@@ -40,7 +43,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build 2>&1 | tee build/build.log
 
       - name: 打包成 ipa
         run: |
@@ -60,7 +63,17 @@ jobs:
           echo "下载直链："
           echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0/ChessCapture-unsigned.ipa"
 
+      - name: 失败时公开构建日志（便于排查）
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete build-log --yes --cleanup-tag 2>/dev/null || true
+          gh release create build-log build/build.log \
+            --title "构建日志" --notes "最近一次构建失败日志"
+
       - name: 同时保留 Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ChessCapture-unsigned-ipa
