@@ -2,233 +2,229 @@
 //  ContentView.swift
 //  ChessCapture
 //
-//  极简界面：预览 → 开始/停止 → 状态 → AI 建议 → 日志。
-//  不引入任何第三方 UI 库。
+//  手动摆盘 + 本地 AI 建议。
+//  对局时把对面的落子点一下，点「分析下一手」就给出建议（落点 + 理由）。
+//  纯本地计算，不联网。
 //
 
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
 
-    /// 采集与分析的主控制器
-    @StateObject private var capture = ScreenCaptureManager()
+    @State private var grid: [[String?]] = GomokuBoard.empty()
+    @State private var moves: [(row: Int, column: Int, side: String)] = []
+    @State private var aiSide: String = GomokuBoard.white
+    @State private var sideToPlace: String = GomokuBoard.black
+    @State private var advice: GomokuAdvice?
+
+    private let size = GomokuBoard.size
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    introSection
-                    previewSection
-                    controlSection
-                    statusSection
-                    adviceSection
-                    logSection
-                }
-                .padding(16)
+        ScrollView {
+            VStack(spacing: 12) {
+                statusBar
+                board
+                controlBar
+                advicePanel
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("五子棋辅助")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(14)
         }
+        .background(Color(UIColor.systemGroupedBackground))
     }
 
-    // MARK: - 说明
+    // MARK: - 顶部状态
 
-    private var introSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("抓棋盘，给下一手")
-                .font(.subheadline.weight(.semibold))
-            Text("点开始采集 → 选棋盘 App 的窗口 → 自动解析 15×15 落子并给出建议。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .cardBackground()
-    }
-
-    // MARK: - 预览
-
-    private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("画面预览")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("已收 \(capture.receivedFrameCount) 帧")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.black.opacity(0.06))
-
-                if let image = capture.previewImage {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "rectangle.dashed")
-                            .font(.system(size: 32, weight: .light))
-                            .foregroundStyle(.secondary)
-                        Text("还没有画面\n点「开始采集」并选择棋盘窗口")
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(minHeight: 220)
-        }
-        .cardBackground()
-    }
-
-    // MARK: - 按钮
-
-    private var controlSection: some View {
-        HStack(spacing: 12) {
-            Button {
-                capture.startCapture()
-            } label: {
-                Label("开始采集", systemImage: "record.circle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(capture.state.isRunning)
-
-            Button {
-                capture.stopCapture()
-            } label: {
-                Label("停止", systemImage: "stop.circle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!capture.state.isRunning)
-        }
-    }
-
-    // MARK: - 状态
-
-    private var statusSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(capture.state.tint)
-                    .frame(width: 8, height: 8)
-                Text(capture.state.title)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                Text("盘面 \(capture.stoneCount) 子")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let detail = capture.state.detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .cardBackground()
-    }
-
-    // MARK: - AI 建议
-
-    private var adviceSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("下一手建议")
+    private var statusBar: some View {
+        VStack(spacing: 4) {
+            Text("五子棋辅助")
+                .font(.title2.weight(.semibold))
+            Text("盘面 \(GomokuBoard.stoneCount(in: grid)) 子 · 下一手落 \(sideToPlace)")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
 
-            if let advice = capture.advice, let best = advice.best {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(best.coordinateText)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.tint)
-                    Spacer()
-                    Text("评分 \(best.score)")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                }
+    // MARK: - 棋盘
 
-                Text(best.reason)
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var board: some View {
+        GeometryReader { geo in
+            let sideLength = min(geo.size.width, geo.size.height)
+            let padding: CGFloat = 16
+            let step = (sideLength - padding * 2) / CGFloat(size - 1)
 
-                if advice.candidates.count > 1 {
-                    Divider()
-                    Text("其他候选")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    ForEach(Array(advice.candidates.dropFirst())) { candidate in
-                        HStack(spacing: 8) {
-                            Text(candidate.coordinateText)
-                                .font(.caption.monospaced())
-                            Text(candidate.reason)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            Spacer()
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color(red: 0.93, green: 0.83, blue: 0.65))
+
+                Canvas { context, _ in
+                    var lines = Path()
+                    for i in 0..<size {
+                        let offset = padding + CGFloat(i) * step
+                        lines.move(to: CGPoint(x: padding, y: offset))
+                        lines.addLine(to: CGPoint(x: padding + CGFloat(size - 1) * step, y: offset))
+                        lines.move(to: CGPoint(x: offset, y: padding))
+                        lines.addLine(to: CGPoint(x: offset, y: padding + CGFloat(size - 1) * step))
+                    }
+                    context.stroke(lines, with: .color(Color.black.opacity(0.32)), lineWidth: 0.7)
+
+                    for r in 0..<size {
+                        for c in 0..<size {
+                            guard let stone = grid[r][c] else { continue }
+                            let center = CGPoint(
+                                x: padding + CGFloat(c) * step,
+                                y: padding + CGFloat(r) * step
+                            )
+                            let radius = step * 0.42
+                            let rect = CGRect(
+                                x: center.x - radius,
+                                y: center.y - radius,
+                                width: radius * 2,
+                                height: radius * 2
+                            )
+                            context.fill(
+                                Path(ellipseIn: rect),
+                                with: .color(stone == GomokuBoard.black ? Color.black : Color.white)
+                            )
+                            context.stroke(
+                                Path(ellipseIn: rect),
+                                with: .color(Color.black.opacity(0.35)),
+                                lineWidth: 0.8
+                            )
                         }
                     }
+
+                    if let best = advice?.best {
+                        let center = CGPoint(
+                            x: padding + CGFloat(best.column) * step,
+                            y: padding + CGFloat(best.row) * step
+                        )
+                        let radius = step * 0.5
+                        let rect = CGRect(
+                            x: center.x - radius,
+                            y: center.y - radius,
+                            width: radius * 2,
+                            height: radius * 2
+                        )
+                        context.stroke(
+                            Path(ellipseIn: rect),
+                            with: .color(Color.red),
+                            lineWidth: 2
+                        )
+                    }
                 }
-            } else {
-                Text("还没有盘面。识别到落子后，这里会显示推荐落点和理由。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(width: sideLength, height: sideLength)
+
+                Color.clear
+                    .frame(width: sideLength, height: sideLength)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                place(at: value.location, padding: padding, step: step)
+                            }
+                    )
+            }
+            .frame(width: sideLength, height: sideLength)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    // MARK: - 操作区
+
+    private var controlBar: some View {
+        VStack(spacing: 10) {
+            Picker("我执", selection: $aiSide) {
+                Text("我执黑").tag(GomokuBoard.black)
+                Text("我执白").tag(GomokuBoard.white)
+            }
+            .pickerStyle(.segmented)
+
+            HStack(spacing: 10) {
+                Button {
+                    analyze()
+                } label: {
+                    Label("分析下一手", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("撤销") { undo() }
+                    .buttonStyle(.bordered)
+
+                Button("清空") { reset() }
+                    .buttonStyle(.bordered)
             }
         }
+    }
+
+    // MARK: - 建议面板
+
+    private var advicePanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(advice?.summary ?? "点棋盘摆上黑子白子，再点「分析下一手」。")
+                .font(.callout)
+                .foregroundStyle(advice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let candidates = advice?.candidates {
+                ForEach(Array(candidates.prefix(5))) { candidate in
+                    HStack(spacing: 6) {
+                        Text(candidate.coordinateText)
+                            .font(.footnote.weight(.medium))
+                        Text(candidate.reason)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardBackground()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(UIColor.secondarySystemGroupedBackground))
+        )
     }
 
-    // MARK: - 日志
+    // MARK: - 交互
 
-    private var logSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("事件日志")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("清空") { capture.clearTimeline() }
-                    .font(.caption)
-            }
+    private func place(at point: CGPoint, padding: CGFloat, step: CGFloat) {
+        guard step > 0 else { return }
+        let column = Int(((point.x - padding) / step).rounded())
+        let row = Int(((point.y - padding) / step).rounded())
+        guard row >= 0, row < size, column >= 0, column < size else { return }
 
-            if capture.timeline.isEmpty {
-                Text("暂无日志")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(capture.timeline.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+        if grid[row][column] != nil {
+            grid[row][column] = nil
+            moves.removeAll { $0.row == row && $0.column == column }
+        } else {
+            grid[row][column] = sideToPlace
+            moves.append((row: row, column: column, side: sideToPlace))
+            sideToPlace = (sideToPlace == GomokuBoard.black) ? GomokuBoard.white : GomokuBoard.black
         }
-        .cardBackground()
+        advice = nil
     }
-}
 
-// MARK: - 卡片样式
+    private func analyze() {
+        advice = GomokuAnalyzer.analyze(grid: grid, aiSide: aiSide)
+    }
 
-/// 统一卡片外观，避免每个区块重复写背景与圆角
-private extension View {
-    func cardBackground() -> some View {
-        self
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color(.secondarySystemGroupedBackground))
-            )
+    private func undo() {
+        guard let last = moves.popLast() else { return }
+        grid[last.row][last.column] = nil
+        sideToPlace = last.side
+        advice = nil
+    }
+
+    private func reset() {
+        grid = GomokuBoard.empty()
+        moves.removeAll()
+        sideToPlace = GomokuBoard.black
+        advice = nil
     }
 }
 

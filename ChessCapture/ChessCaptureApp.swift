@@ -2,9 +2,7 @@
 //  ChessCaptureApp.swift
 //  ChessCapture
 //
-//  应用入口。只做一件事：把采集界面挂上去。
-//  真正的工作在 ScreenCaptureManager（采集流程）、GomokuBoardRecognizer（盘面识别）
-//  与 GomokuAnalyzer（下一手分析）里。
+//  应用入口。界面在 ContentView，棋型评分与建议在 Recognition/GomokuAnalyzer。
 //
 
 import SwiftUI

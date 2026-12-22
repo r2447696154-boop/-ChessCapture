@@ -9,10 +9,7 @@
 /* Begin PBXBuildFile section */
 		1A0000000000000000000201 /* ChessCaptureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000101 /* ChessCaptureApp.swift */; };
 		1A0000000000000000000202 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000102 /* ContentView.swift */; };
-		1A0000000000000000000203 /* ScreenCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000103 /* ScreenCaptureManager.swift */; };
-		1A0000000000000000000204 /* FrameSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000104 /* FrameSampler.swift */; };
 		1A0000000000000000000205 /* GomokuBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000105 /* GomokuBoard.swift */; };
-		1A0000000000000000000206 /* GomokuBoardRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000106 /* GomokuBoardRecognizer.swift */; };
 		1A0000000000000000000207 /* GomokuAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000107 /* GomokuAnalyzer.swift */; };
 		1A0000000000000000000208 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000108 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -21,10 +18,7 @@
 		1A0000000000000000000100 /* ChessCapture.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChessCapture.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0000000000000000000101 /* ChessCaptureApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessCaptureApp.swift; sourceTree = "<group>"; };
 		1A0000000000000000000102 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		1A0000000000000000000103 /* ScreenCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureManager.swift; sourceTree = "<group>"; };
-		1A0000000000000000000104 /* FrameSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSampler.swift; sourceTree = "<group>"; };
 		1A0000000000000000000105 /* GomokuBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GomokuBoard.swift; sourceTree = "<group>"; };
-		1A0000000000000000000106 /* GomokuBoardRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GomokuBoardRecognizer.swift; sourceTree = "<group>"; };
 		1A0000000000000000000107 /* GomokuAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GomokuAnalyzer.swift; sourceTree = "<group>"; };
 		1A0000000000000000000108 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1A0000000000000000000109 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -55,7 +49,6 @@
 			children = (
 				1A0000000000000000000101 /* ChessCaptureApp.swift */,
 				1A0000000000000000000102 /* ContentView.swift */,
-				1A0000000000000000000021 /* Capture */,
 				1A0000000000000000000022 /* Recognition */,
 				1A0000000000000000000108 /* Assets.xcassets */,
 				1A0000000000000000000109 /* Info.plist */,
@@ -72,20 +65,10 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		1A0000000000000000000021 /* Capture */ = {
-			isa = PBXGroup;
-			children = (
-				1A0000000000000000000103 /* ScreenCaptureManager.swift */,
-				1A0000000000000000000104 /* FrameSampler.swift */,
-			);
-			path = Capture;
-			sourceTree = "<group>";
-		};
 		1A0000000000000000000022 /* Recognition */ = {
 			isa = PBXGroup;
 			children = (
 				1A0000000000000000000105 /* GomokuBoard.swift */,
-				1A0000000000000000000106 /* GomokuBoardRecognizer.swift */,
 				1A0000000000000000000107 /* GomokuAnalyzer.swift */,
 			);
 			path = Recognition;
@@ -122,7 +105,6 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					1A0000000000000000000002 = {
-						CreatedOnToolsVersion = 27.0;
 					};
 				};
 			};
@@ -163,10 +145,7 @@
 			files = (
 				1A0000000000000000000201 /* ChessCaptureApp.swift in Sources */,
 				1A0000000000000000000202 /* ContentView.swift in Sources */,
-				1A0000000000000000000203 /* ScreenCaptureManager.swift in Sources */,
-				1A0000000000000000000204 /* FrameSampler.swift in Sources */,
 				1A0000000000000000000205 /* GomokuBoard.swift in Sources */,
-				1A0000000000000000000206 /* GomokuBoardRecognizer.swift in Sources */,
 				1A0000000000000000000207 /* GomokuAnalyzer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
