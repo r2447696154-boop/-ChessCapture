@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  说明：iOS 与 macOS 不同，屏幕采集没有「屏幕录制」这类专用 entitlement。
+	  在 iOS 上，能不能采、采什么，完全由 SCContentSharingPicker 的系统选择器决定：
+	  用户在系统界面里明确挑选采集源并确认后，才拿得到 SCContentFilter，
+	  这份授权不用写进 entitlements，也没法自己伪造。
+
+	  这个文件保留为工程的标准签名入口，方便以后按需加能力（App Group、
+	  推送、Keychain 共享等）。用开发者证书签名或用「全能签」重签名时，
+	  entitlements 必须与所用描述文件里的能力保持一致，否则安装会失败。
+	  当前是空字典，意味着不申请任何额外能力，兼容性最好。
+	-->
+</dict>
+</plist>
