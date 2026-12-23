@@ -53,6 +53,7 @@ final class PipOverlay: NSObject, ObservableObject {
 
     // MARK: 挂载图层
 
+    @MainActor
     func attach(layer: AVSampleBufferDisplayLayer) {
         guard self.layer !== layer else { return }
         self.layer = layer
@@ -99,12 +100,14 @@ final class PipOverlay: NSObject, ObservableObject {
 
     // MARK: 更新内容
 
+    @MainActor
     func refresh(grid: [[String?]], advice: GomokuAdvice?) {
         let panel = OverlayPanel(grid: grid, advice: advice)
         latestContent = panel
         render(panel)
     }
 
+    @MainActor
     private func render(_ panel: OverlayPanel) {
         let renderer = ImageRenderer(content: panel)
         renderer.scale = 1
