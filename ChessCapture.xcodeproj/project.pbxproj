@@ -12,6 +12,7 @@
 		1A0000000000000000000205 /* GomokuBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000105 /* GomokuBoard.swift */; };
 		1A0000000000000000000207 /* GomokuAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000107 /* GomokuAnalyzer.swift */; };
 		1A0000000000000000000208 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000108 /* Assets.xcassets */; };
+		1A0000000000000000000209 /* PipOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000111 /* PipOverlay.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +24,7 @@
 		1A0000000000000000000108 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1A0000000000000000000109 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1A0000000000000000000110 /* ChessCapture.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ChessCapture.entitlements; sourceTree = "<group>"; };
+		1A0000000000000000000111 /* PipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipOverlay.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -49,6 +51,7 @@
 			children = (
 				1A0000000000000000000101 /* ChessCaptureApp.swift */,
 				1A0000000000000000000102 /* ContentView.swift */,
+				1A0000000000000000000111 /* PipOverlay.swift */,
 				1A0000000000000000000022 /* Recognition */,
 				1A0000000000000000000108 /* Assets.xcassets */,
 				1A0000000000000000000109 /* Info.plist */,
@@ -147,6 +150,7 @@
 				1A0000000000000000000202 /* ContentView.swift in Sources */,
 				1A0000000000000000000205 /* GomokuBoard.swift in Sources */,
 				1A0000000000000000000207 /* GomokuAnalyzer.swift in Sources */,
+				1A0000000000000000000209 /* PipOverlay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

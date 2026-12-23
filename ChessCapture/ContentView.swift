@@ -18,19 +18,29 @@ struct ContentView: View {
     @State private var sideToPlace: String = GomokuBoard.black
     @State private var advice: GomokuAdvice?
 
+    @ObservedObject private var overlay = PipOverlay.shared
+
     private let size = GomokuBoard.size
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                statusBar
-                board
-                controlBar
-                advicePanel
+        ZStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    statusBar
+                    board
+                    controlBar
+                    advicePanel
+                }
+                .padding(14)
             }
-            .padding(14)
+            .background(Color(UIColor.systemGroupedBackground))
+
+            // 画中画用的播放图层，必须挂在视图层级里才能起悬浮窗
+            PipLayerHost()
+                .frame(width: 2, height: 2)
+                .opacity(0.02)
+                .allowsHitTesting(false)
         }
-        .background(Color(UIColor.systemGroupedBackground))
     }
 
     // MARK: - 顶部状态
@@ -157,6 +167,33 @@ struct ContentView: View {
                 Button("清空") { reset() }
                     .buttonStyle(.bordered)
             }
+
+            HStack(spacing: 10) {
+                Button {
+                    if overlay.isRunning {
+                        overlay.stop()
+                    } else {
+                        overlay.refresh(grid: grid, advice: advice)
+                        overlay.start()
+                    }
+                } label: {
+                    Label(overlay.isRunning ? "关闭悬浮窗" : "开启悬浮窗", systemImage: "pip")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Text(overlay.isRunning ? "悬浮窗已开启，可以切出去玩了" : "浮在其他 App 上方看建议")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let error = overlay.lastError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(Color(red: 0.85, green: 0.2, blue: 0.25))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -207,10 +244,13 @@ struct ContentView: View {
             sideToPlace = (sideToPlace == GomokuBoard.black) ? GomokuBoard.white : GomokuBoard.black
         }
         advice = nil
+        overlay.refresh(grid: grid, advice: nil)
     }
 
     private func analyze() {
-        advice = GomokuAnalyzer.analyze(grid: grid, aiSide: aiSide)
+        let result = GomokuAnalyzer.analyze(grid: grid, aiSide: aiSide)
+        advice = result
+        overlay.refresh(grid: grid, advice: result)
     }
 
     private func undo() {
@@ -218,6 +258,7 @@ struct ContentView: View {
         grid[last.row][last.column] = nil
         sideToPlace = last.side
         advice = nil
+        overlay.refresh(grid: grid, advice: nil)
     }
 
     private func reset() {
@@ -225,6 +266,7 @@ struct ContentView: View {
         moves.removeAll()
         sideToPlace = GomokuBoard.black
         advice = nil
+        overlay.refresh(grid: grid, advice: nil)
     }
 }
 
