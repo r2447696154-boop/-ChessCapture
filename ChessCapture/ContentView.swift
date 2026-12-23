@@ -24,26 +24,47 @@ struct ContentView: View {
     private let size = GomokuBoard.size
 
     var body: some View {
-        ZStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    statusBar
-                    board
-                    controlBar
-                    advicePanel
-                }
-                .padding(14)
+        ScrollView {
+            VStack(spacing: 12) {
+                statusBar
+                overlayPreview
+                board
+                controlBar
+                advicePanel
             }
-            .background(Color(UIColor.systemGroupedBackground))
-
-            // 画中画用的播放图层，必须挂在视图层级里才能起悬浮窗
-            PipLayerHost()
-                .frame(width: 2, height: 2)
-                .opacity(0.02)
-                .allowsHitTesting(false)
+            .padding(14)
         }
+        .background(Color(UIColor.systemGroupedBackground))
         .onChange(of: auto.revision) { _, _ in
             applyAutoGrid()
+        }
+        .onAppear {
+            overlay.refresh(grid: grid, advice: advice)
+        }
+    }
+
+    // MARK: - 悬浮窗预览（这块画面就是画中画里显示的内容）
+
+    private var overlayPreview: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("悬浮窗预览")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(overlay.isRunning ? "已在屏幕上浮着" : "未起窗")
+                    .font(.footnote)
+                    .foregroundStyle(overlay.isRunning ? AnyShapeStyle(Color(red: 0.2, green: 0.75, blue: 0.45)) : AnyShapeStyle(.secondary))
+            }
+
+            PipLayerHost()
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .background(Color(red: 0.09, green: 0.07, blue: 0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            Text(overlay.diagnosticLine)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 

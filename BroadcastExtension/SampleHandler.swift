@@ -25,6 +25,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let connection = NWConnection(host: "127.0.0.1", port: port, using: .udp)
         connection.start(queue: DispatchQueue.global(qos: .utility))
         self.connection = connection
+        send(AutoLink.helloStart)
         lastScanAt = .distantPast
         lastPayload = nil
         isPaused = false
@@ -52,7 +53,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastScanAt = now
 
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        guard let grid = GridScanner.scan(pixelBuffer: pixelBuffer) else { return }
+        guard let grid = GridScanner.scan(pixelBuffer: pixelBuffer) else {
+            send(AutoLink.helloMiss)
+            return
+        }
 
         let payload = AutoLink.encode(grid: grid)
         guard payload != lastPayload else { return }

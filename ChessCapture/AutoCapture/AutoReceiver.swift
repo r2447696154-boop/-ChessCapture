@@ -97,6 +97,20 @@ final class AutoReceiver: ObservableObject {
 
     private func handle(data: Data) {
         guard let text = String(data: data, encoding: .utf8) else { return }
+
+        if text == AutoLink.helloStart {
+            DispatchQueue.main.async { [weak self] in
+                self?.status = "录屏广播已连上，等识别结果…"
+            }
+            return
+        }
+        if text == AutoLink.helloMiss {
+            DispatchQueue.main.async { [weak self] in
+                self?.status = "收到画面了，但这一帧没认出棋盘"
+            }
+            return
+        }
+
         guard let grid = AutoLink.decode(text) else { return }
         let stones = GomokuBoard.stoneCount(in: grid)
         guard stones >= 1 else { return }
