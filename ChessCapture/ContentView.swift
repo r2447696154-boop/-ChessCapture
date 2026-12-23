@@ -57,7 +57,7 @@ struct ContentView: View {
                     .foregroundStyle(overlay.isRunning ? AnyShapeStyle(Color(red: 0.2, green: 0.75, blue: 0.45)) : AnyShapeStyle(.secondary))
             }
 
-            PipLayerHost()
+            PipPreviewHost()
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .background(Color(red: 0.09, green: 0.07, blue: 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 12))

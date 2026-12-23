@@ -2,38 +2,68 @@
 //  PipOverlay.swift
 //  ChessCapture
 //
-//  iOS 上唯一能浮在别的 App 上面的做法是画中画（PiP）。
-//  这里把「小棋盘 + 建议」渲染成图片，塞进 AVSampleBufferDisplayLayer 当视频帧，
-//  交给 AVPictureInPictureController 显示，于是它能在你玩别的 App 时一直浮着。
+//  悬浮窗用的是 iOS 的画中画：把「小棋盘 + 建议」做成一个真正的界面塞进画中画窗口，
+//  于是它能一直浮在别的 App 上面，而且内容会实时跟着变（不用再一帧帧塞图片）。
 //
-//  限制（系统决定的，改不了）：
-//  - PiP 窗口尺寸固定 16:9，位置可拖但大小不能调；
-//  - 窗口里不能点输入，所以对手落子还是得回 App 点一下。
+//  限制（系统决定的，改不了）：窗口比例固定 16:9，位置能拖、大小不能调。
 //
 
 import AVFoundation
 import AVKit
-import CoreMedia
-import CoreVideo
 import SwiftUI
 import UIKit
 
-// MARK: - 承载 PiP 的图层视图
+// MARK: - 悬浮窗要显示的数据
 
-final class PipLayerView: UIView {
-    override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
-    var displayLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+final class PanelStore: ObservableObject {
+    @Published var grid: [[String?]] = GomokuBoard.empty()
+    @Published var advice: GomokuAdvice?
 }
 
-struct PipLayerHost: UIViewRepresentable {
-    func makeUIView(context: Context) -> PipLayerView {
-        let view = PipLayerView()
-        view.backgroundColor = .clear
-        PipOverlay.shared.attach(layer: view.displayLayer)
+struct LivePanel: View {
+    @ObservedObject var store: PanelStore
+
+    var body: some View {
+        OverlayPanel(grid: store.grid, advice: store.advice)
+    }
+}
+
+// MARK: - 把 960×540 的面板缩放进任意尺寸的框
+
+final class PanelBoxView: UIView {
+
+    private let host: UIHostingController<AnyView>
+
+    init(store: PanelStore) {
+        host = UIHostingController(rootView: AnyView(LivePanel(store: store)))
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        clipsToBounds = true
+        host.view.backgroundColor = .clear
+        host.view.frame = CGRect(x: 0, y: 0, width: 960, height: 540)
+        addSubview(host.view)
+    }
+
+    required init?(coder: NSCoder) { fatalError("不支持 storyboard") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        let scale = min(bounds.width / 960, bounds.height / 540)
+        host.view.transform = CGAffineTransform(scaleX: scale, y: scale)
+        host.view.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+}
+
+/// 界面里的「悬浮窗预览」卡：显示的就是画中画里的那块画面，同时作为画中画的源视图
+struct PipPreviewHost: UIViewRepresentable {
+    func makeUIView(context: Context) -> PanelBoxView {
+        let view = PanelBoxView(store: PipOverlay.shared.store)
+        PipOverlay.shared.attachSourceView(view)
         return view
     }
 
-    func updateUIView(_ uiView: PipLayerView, context: Context) {}
+    func updateUIView(_ uiView: PanelBoxView, context: Context) {}
 }
 
 // MARK: - 悬浮窗控制器
@@ -42,40 +72,48 @@ final class PipOverlay: NSObject, ObservableObject {
 
     static let shared = PipOverlay()
 
+    let store = PanelStore()
+
     @Published private(set) var isRunning = false
     @Published private(set) var lastError: String?
 
     /// 一行自检信息，直接显示在界面上，方便排查为什么起不来
     var diagnosticLine: String {
         let supported = AVPictureInPictureController.isPictureInPictureSupported() ? "支持" : "不支持"
-        let layerState: String
-        switch layer?.status {
-        case .some(.unknown): layerState = "未知"
-        case .some(.rendering): layerState = "出帧中"
-        case .some(.failed): layerState = "失败"
-        default: layerState = "未就绪"
-        }
-        let ready = layer?.isReadyForDisplay == true ? "已就绪" : "未就绪"
+        let source = controller == nil ? "源未就绪" : "源就绪"
         let active = controller?.isPictureInPictureActive == true ? "已激活" : "未激活"
-        return "画中画\(supported) · 图层\(layerState)/\(ready) · \(active)"
+        return "画中画\(supported) · \(source) · \(active)"
     }
 
-    private var layer: AVSampleBufferDisplayLayer?
+    private weak var sourceView: UIView?
     private var controller: AVPictureInPictureController?
-    private var latestContent: OverlayPanel?
+    private var contentVC: AVPictureInPictureVideoCallViewController?
 
     private override init() { super.init() }
 
-    // MARK: 挂载图层
+    // MARK: 挂载源视图
 
     @MainActor
-    func attach(layer: AVSampleBufferDisplayLayer) {
-        guard self.layer !== layer else { return }
-        self.layer = layer
-        layer.contentsScale = UIScreen.main.scale
+    func attachSourceView(_ view: UIView) {
+        guard sourceView !== view else { return }
+        sourceView = view
+        buildController()
+    }
+
+    @MainActor
+    private func buildController() {
+        guard let sourceView = sourceView else { return }
+        let vc = AVPictureInPictureVideoCallViewController()
+        vc.preferredContentSize = CGSize(width: 640, height: 360)
+        let box = PanelBoxView(store: store)
+        box.frame = CGRect(x: 0, y: 0, width: 640, height: 360)
+        box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        vc.view.addSubview(box)
+        contentVC = vc
+
         let source = AVPictureInPictureController.ContentSource(
-            sampleBufferDisplayLayer: layer,
-            playbackDelegate: self
+            activeVideoCallSourceView: sourceView,
+            contentViewController: vc
         )
         let controller = AVPictureInPictureController(contentSource: source)
         controller.delegate = self
@@ -91,7 +129,7 @@ final class PipOverlay: NSObject, ObservableObject {
 
     func start() {
         guard let controller = controller else {
-            lastError = "还没拿到播放图层，稍后再试"
+            lastError = "还没挂上画中画源视图，稍后再试"
             return
         }
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
@@ -107,7 +145,7 @@ final class PipOverlay: NSObject, ObservableObject {
         attemptStart(attempt: 0)
     }
 
-    /// 反复尝试起窗，直到系统真的把它激活（图层刚出帧时系统可能还不吃这个调用）
+    /// 反复尝试起窗，直到系统真的把它激活
     private func attemptStart(attempt: Int) {
         guard let controller = controller else { return }
         if controller.isPictureInPictureActive {
@@ -130,9 +168,9 @@ final class PipOverlay: NSObject, ObservableObject {
         }
     }
 
-
     func stop() {
         controller?.stopPictureInPicture()
+        DispatchQueue.main.async { self.isRunning = false }
     }
 
     private func activateAudioSession() {
@@ -145,86 +183,8 @@ final class PipOverlay: NSObject, ObservableObject {
 
     @MainActor
     func refresh(grid: [[String?]], advice: GomokuAdvice?) {
-        let panel = OverlayPanel(grid: grid, advice: advice)
-        latestContent = panel
-        render(panel)
-    }
-
-    @MainActor
-    private func render(_ panel: OverlayPanel) {
-        let renderer = ImageRenderer(content: panel)
-        renderer.scale = 1
-        guard let image = renderer.uiImage, let cgImage = image.cgImage else {
-            lastError = "悬浮窗画面渲染失败"
-            return
-        }
-        guard let buffer = makeSampleBuffer(from: cgImage) else {
-            lastError = "悬浮窗视频帧生成失败"
-            return
-        }
-        layer?.enqueue(buffer)
-        if layer?.status == .failed {
-            layer?.flush()
-            layer?.enqueue(buffer)
-        }
-    }
-
-    private func makeSampleBuffer(from cgImage: CGImage) -> CMSampleBuffer? {
-        let width = cgImage.width
-        let height = cgImage.height
-        let attributes: [CFString: Any] = [
-            kCVPixelBufferCGImageCompatibilityKey: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey: true
-        ]
-        var pixelBuffer: CVPixelBuffer?
-        let status = CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            width,
-            height,
-            kCVPixelFormatType_32BGRA,
-            attributes as CFDictionary,
-            &pixelBuffer
-        )
-        guard status == kCVReturnSuccess, let buffer = pixelBuffer else { return nil }
-
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-
-        guard let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer),
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
-
-        var formatDescription: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreateForImageBuffer(
-            allocator: kCFAllocatorDefault,
-            imageBuffer: buffer,
-            formatDescriptionOut: &formatDescription
-        )
-        guard let format = formatDescription else { return nil }
-
-        var timing = CMSampleTimingInfo(
-            duration: CMTime(value: 1, timescale: 10),
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
-            decodeTimeStamp: .invalid
-        )
-        var sampleBuffer: CMSampleBuffer?
-        CMSampleBufferCreateReadyWithImageBuffer(
-            allocator: kCFAllocatorDefault,
-            imageBuffer: buffer,
-            formatDescription: format,
-            sampleTiming: &timing,
-            sampleBufferOut: &sampleBuffer
-        )
-        return sampleBuffer
+        store.grid = grid
+        store.advice = advice
     }
 }
 
@@ -233,7 +193,10 @@ final class PipOverlay: NSObject, ObservableObject {
 extension PipOverlay: AVPictureInPictureControllerDelegate {
 
     func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        DispatchQueue.main.async { self.isRunning = true }
+        DispatchQueue.main.async {
+            self.isRunning = true
+            self.lastError = nil
+        }
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
@@ -246,7 +209,7 @@ extension PipOverlay: AVPictureInPictureControllerDelegate {
     ) {
         DispatchQueue.main.async {
             self.isRunning = false
-            self.lastError = error.localizedDescription
+            self.lastError = "起窗失败：" + error.localizedDescription
         }
     }
 
@@ -255,34 +218,6 @@ extension PipOverlay: AVPictureInPictureControllerDelegate {
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
         completionHandler(true)
-    }
-}
-
-// MARK: - AVPictureInPictureSampleBufferPlaybackDelegate
-
-extension PipOverlay: AVPictureInPictureSampleBufferPlaybackDelegate {
-
-    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, setPlaying playing: Bool) {}
-
-    func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
-        CMTimeRange(start: .zero, duration: .positiveInfinity)
-    }
-
-    func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
-        false
-    }
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        didTransitionToRenderSize newRenderSize: CMVideoDimensions
-    ) {}
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        skipByInterval skipInterval: CMTime,
-        completion completionHandler: @escaping () -> Void
-    ) {
-        completionHandler()
     }
 }
 
