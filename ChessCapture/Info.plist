@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于接收本机录屏广播发来的盘面数据（本机回环，不出设备）。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

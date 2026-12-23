@@ -19,6 +19,7 @@ struct ContentView: View {
     @State private var advice: GomokuAdvice?
 
     @ObservedObject private var overlay = PipOverlay.shared
+    @ObservedObject private var auto = AutoReceiver.shared
 
     private let size = GomokuBoard.size
 
@@ -40,6 +41,9 @@ struct ContentView: View {
                 .frame(width: 2, height: 2)
                 .opacity(0.02)
                 .allowsHitTesting(false)
+        }
+        .onChange(of: auto.revision) { _, _ in
+            applyAutoGrid()
         }
     }
 
@@ -188,6 +192,17 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            HStack(spacing: 10) {
+                Toggle("自动识别（录屏广播）", isOn: autoBinding)
+                    .toggleStyle(.switch)
+                Spacer(minLength: 0)
+            }
+
+            Text(auto.status)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
             if let error = overlay.lastError {
                 Text(error)
                     .font(.footnote)
@@ -245,6 +260,31 @@ struct ContentView: View {
         }
         advice = nil
         overlay.refresh(grid: grid, advice: nil)
+    }
+
+    private var autoBinding: Binding<Bool> {
+        Binding(
+            get: { auto.isRunning },
+            set: { isOn in
+                if isOn {
+                    auto.start()
+                } else {
+                    auto.stop()
+                }
+            }
+        )
+    }
+
+    private func applyAutoGrid() {
+        guard let received = auto.lastGrid else { return }
+        grid = received
+        moves.removeAll()
+        let result = GomokuAnalyzer.analyze(grid: received, aiSide: aiSide)
+        advice = result
+        overlay.refresh(grid: received, advice: result)
+        if !overlay.isRunning {
+            overlay.start()
+        }
     }
 
     private func analyze() {

@@ -24,6 +24,12 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程（App + 录屏广播扩展）
+        run: xcodegen generate
+
       - name: 显示编译环境
         run: |
           xcodebuild -version
