@@ -246,10 +246,18 @@ struct OverlayPanel: View {
                     .foregroundStyle(.white)
 
                 Text(advice?.summary ?? "回到 App 摆好盘面，点一次「分析下一手」")
-                    .font(.system(size: 17))
+                    .font(.system(size: 16))
                     .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(3)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if let threats = advice?.threats, !threats.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(threats.prefix(3))) { threat in
+                            threatRow(threat)
+                        }
+                    }
+                }
 
                 Spacer(minLength: 0)
             }
@@ -260,6 +268,28 @@ struct OverlayPanel: View {
         .padding(22)
         .frame(width: 960, height: 540)
         .background(Color(red: 0.09, green: 0.07, blue: 0.16))
+    }
+
+    private func threatRow(_ threat: GomokuAdvice.Threat) -> some View {
+        let color = threat.mine
+            ? Color(red: 0.35, green: 0.85, blue: 0.55)
+            : Color(red: 0.98, green: 0.55, blue: 0.30)
+        return HStack(alignment: .top, spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+                .padding(.top, 5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(threat.mine ? "我方" : "对手") \(threat.count) 连 · \(threat.label)")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(color)
+                Text(threat.hint)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var miniBoard: some View {
@@ -306,6 +336,28 @@ struct OverlayPanel: View {
                                 with: .color(Color.black.opacity(0.35)),
                                 lineWidth: 0.7
                             )
+                        }
+                    }
+
+                    if let threats = advice?.threats {
+                        for threat in threats.prefix(3) {
+                            let color = threat.mine
+                                ? Color(red: 0.35, green: 0.85, blue: 0.55)
+                                : Color(red: 0.98, green: 0.55, blue: 0.30)
+                            for point in threat.keyPoints {
+                                let center = CGPoint(
+                                    x: padding + CGFloat(point.column) * step,
+                                    y: padding + CGFloat(point.row) * step
+                                )
+                                let radius = step * 0.55
+                                let rect = CGRect(
+                                    x: center.x - radius,
+                                    y: center.y - radius,
+                                    width: radius * 2,
+                                    height: radius * 2
+                                )
+                                context.stroke(Path(ellipseIn: rect), with: .color(color), lineWidth: 1.6)
+                            }
                         }
                     }
 

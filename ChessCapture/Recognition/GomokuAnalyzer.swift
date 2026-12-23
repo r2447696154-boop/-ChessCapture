@@ -36,12 +36,31 @@ struct GomokuAdvice {
         var coordinateText: String { "第 \(column + 1) 列 第 \(row + 1) 行" }
     }
 
+    /// 盘上已经出现的「3 连 / 4 连」威胁（双方都算，按紧急程度排序）
+    struct Threat: Identifiable {
+        let id = UUID()
+        /// true = 我方连子（该趁机做杀）；false = 对手连子（该堵）
+        let mine: Bool
+        /// 连子数：3 或 4
+        let count: Int
+        /// 两端还有几端是空的
+        let openEnds: Int
+        /// 连子位置的人话描述，例如「第 5–7 列 · 第 9 行」
+        let label: String
+        /// 该下手 / 该堵的点
+        let keyPoints: [(row: Int, column: Int)]
+        /// 一句话怎么办
+        let hint: String
+    }
+
     /// 最推荐的一手
     let best: Candidate?
     /// 前几名候选（最多 5 个）
     let candidates: [Candidate]
     /// 一句话总结，直接显示在界面上
     let summary: String
+    /// 盘上的 3 连 / 4 连清单
+    let threats: [Threat]
 }
 
 /// 五子棋分析器（全部静态方法，无状态，随便调）
@@ -74,10 +93,11 @@ enum GomokuAnalyzer {
     static func analyze(grid: [[String?]], aiSide: String = whiteStone) -> GomokuAdvice {
         let rows = grid.count
         guard rows > 0 else {
-            return GomokuAdvice(best: nil, candidates: [], summary: "还没有盘面数据")
+            return GomokuAdvice(best: nil, candidates: [], summary: "还没有盘面数据", threats: [])
         }
         let cols = grid[0].count
         let opponent = (aiSide == blackStone) ? whiteStone : blackStone
+        let foundThreats = threats(in: grid, aiSide: aiSide)
 
         // 空盘：直接推荐天元
         if !hasAnyStone(grid) {
@@ -90,7 +110,8 @@ enum GomokuAnalyzer {
             return GomokuAdvice(
                 best: candidate,
                 candidates: [candidate],
-                summary: "盘面为空，先下天元（\(candidate.coordinateText)）"
+                summary: "盘面为空，先下天元（\(candidate.coordinateText)）",
+                threats: []
             )
         }
 
@@ -117,13 +138,13 @@ enum GomokuAnalyzer {
         }
 
         guard let best = scored.max(by: { $0.score < $1.score }) else {
-            return GomokuAdvice(best: nil, candidates: [], summary: "没有可下的空点（可能已满盘）")
+            return GomokuAdvice(best: nil, candidates: [], summary: "没有可下的空点（可能已满盘）", threats: foundThreats)
         }
 
         let top = Array(scored.sorted { $0.score > $1.score }.prefix(5))
         let summary = "建议下在 \(best.coordinateText)：\(best.reason)"
 
-        return GomokuAdvice(best: best, candidates: top, summary: summary)
+        return GomokuAdvice(best: best, candidates: top, summary: summary, threats: foundThreats)
     }
 
     // MARK: - 评分
@@ -190,6 +211,98 @@ enum GomokuAnalyzer {
         if attack >= Score.three { return "延伸自己的棋形" }
         if defend >= Score.three { return "顺手限制对手的棋形" }
         return "扩展空间，保持连接"
+    }
+
+    // MARK: - 3 连 / 4 连威胁扫描
+
+    /// 扫全盘，找出所有长度 3 或 4 的同色连子段（两端至少有一端是空的），按紧急程度排序
+    static func threats(in grid: [[String?]], aiSide: String) -> [GomokuAdvice.Threat] {
+        guard !grid.isEmpty, let cols = grid.first?.count else { return [] }
+        var result: [GomokuAdvice.Threat] = []
+
+        for (dr, dc) in directions {
+            for r in 0..<grid.count {
+                for c in 0..<cols {
+                    guard let side = grid[r][c] else { continue }
+                    // 从连子段的第一个子开始统计，避免同一段被重复记录
+                    if inBounds(grid, r - dr, c - dc), grid[r - dr][c - dc] == side { continue }
+
+                    var count = 1
+                    var nr = r + dr
+                    var nc = c + dc
+                    while inBounds(grid, nr, nc), grid[nr][nc] == side {
+                        count += 1
+                        nr += dr
+                        nc += dc
+                    }
+                    guard count == 3 || count == 4 else { continue }
+
+                    // 两端空位就是该下手 / 该堵的点
+                    var ends: [(row: Int, column: Int)] = []
+                    if inBounds(grid, r - dr, c - dc), grid[r - dr][c - dc] == nil {
+                        ends.append((r - dr, c - dc))
+                    }
+                    if inBounds(grid, nr, nc), grid[nr][nc] == nil {
+                        ends.append((nr, nc))
+                    }
+                    guard !ends.isEmpty else { continue }
+                    // 两端都被堵死的三连基本没威胁，不提示
+                    if count == 3 && ends.count == 1 { continue }
+
+                    let endRow = r + dr * (count - 1)
+                    let endCol = c + dc * (count - 1)
+                    let mine = (side == aiSide)
+                    let label = spanText(r1: r, c1: c, r2: endRow, c2: endCol)
+                    let hint = hintText(count: count, ends: ends, mine: mine)
+                    result.append(
+                        GomokuAdvice.Threat(
+                            mine: mine, count: count, openEnds: ends.count,
+                            label: label, keyPoints: ends, hint: hint
+                        )
+                    )
+                }
+            }
+        }
+
+        // 排序：我能成五 > 对手冲四 > 我的活三 > 对手活三
+        return result.sorted { lhs, rhs in
+            rank(lhs) > rank(rhs)
+        }
+    }
+
+    private static func rank(_ threat: GomokuAdvice.Threat) -> Int {
+        if threat.mine { return threat.count == 4 ? 100 : 60 }
+        return threat.count == 4 ? 90 : 50
+    }
+
+    /// 连子段的人话描述
+    private static func spanText(r1: Int, c1: Int, r2: Int, c2: Int) -> String {
+        let minR = min(r1, r2) + 1
+        let maxR = max(r1, r2) + 1
+        let minC = min(c1, c2) + 1
+        let maxC = max(c1, c2) + 1
+        if r1 == r2 { return "第 \(minC)–\(maxC) 列 · 第 \(r1 + 1) 行" }
+        if c1 == c2 { return "第 \(minR)–\(maxR) 行 · 第 \(c1 + 1) 列" }
+        return "(\(minC),\(minR)) → (\(maxC),\(maxR))"
+    }
+
+    private static func hintText(count: Int, ends: [(row: Int, column: Int)], mine: Bool) -> String {
+        func point(_ p: (row: Int, column: Int)) -> String { "(\(p.column + 1),\(p.row + 1))" }
+        if mine {
+            if count == 4 {
+                if ends.count == 2 { return "我方活四，随便下一端就成五：\(point(ends[0])) 或 \(point(ends[1]))" }
+                return "我方冲四，下 \(point(ends[0])) 直接成五"
+            }
+            if ends.count == 2 { return "我方活三，下 \(point(ends[0])) 或 \(point(ends[1])) 立刻变活四" }
+            return "我方眠三，下 \(point(ends[0])) 变冲四"
+        } else {
+            if count == 4 {
+                if ends.count == 2 { return "对手活四，已经挡不住了，只能先堵 \(point(ends[0]))" }
+                return "对手冲四，必须堵 \(point(ends[0]))，不然下一手就成五"
+            }
+            if ends.count == 2 { return "对手活三，先堵 \(point(ends[0])) 或 \(point(ends[1]))" }
+            return "对手眠三，顺手堵 \(point(ends[0]))"
+        }
     }
 
     // MARK: - 小工具

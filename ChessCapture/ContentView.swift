@@ -242,6 +242,28 @@ struct ContentView: View {
                 .foregroundStyle(advice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if let threats = advice?.threats, !threats.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("三连 / 四连")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(threats.prefix(4))) { threat in
+                        let color = threat.mine
+                            ? Color(red: 0.15, green: 0.6, blue: 0.35)
+                            : Color(red: 0.85, green: 0.35, blue: 0.15)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(threat.mine ? "我方" : "对手") \(threat.count) 连 · \(threat.label)")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(color)
+                            Text(threat.hint)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+
             if let candidates = advice?.candidates {
                 ForEach(Array(candidates.prefix(5))) { candidate in
                     HStack(spacing: 6) {
