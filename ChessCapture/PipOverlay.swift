@@ -56,8 +56,8 @@ final class PipOverlay: NSObject, ObservableObject {
         default: layerState = "未就绪"
         }
         let ready = layer?.isReadyForDisplay == true ? "已就绪" : "未就绪"
-        let canStart = controller?.canStartPictureInPicture == true ? "可起窗" : "不可起窗"
-        return "画中画\(supported) · 图层\(layerState)/\(ready) · \(canStart) · 起窗\(isRunning ? "成功" : "未成功")"
+        let active = controller?.isPictureInPictureActive == true ? "已激活" : "未激活"
+        return "画中画\(supported) · 图层\(layerState)/\(ready) · \(active)"
     }
 
     private var layer: AVSampleBufferDisplayLayer?
@@ -104,58 +104,32 @@ final class PipOverlay: NSObject, ObservableObject {
             return
         }
         lastError = nil
-        if controller.canStartPictureInPicture {
-            controller.startPictureInPicture()
-            verifyStarted(after: 1.2, attempt: 0)
-        } else {
-            waitForReady(attempt: 0)
-        }
+        attemptStart(attempt: 0)
     }
 
-    /// 图层刚出帧时 canStart 还是 false，这里给它几次机会
-    private func waitForReady(attempt: Int) {
-        if attempt >= 8 {
-            DispatchQueue.main.async { [weak self] in
-                self?.lastError = "系统不允许起画中画（图层或设备限制）"
-            }
+    /// 反复尝试起窗，直到系统真的把它激活（图层刚出帧时系统可能还不吃这个调用）
+    private func attemptStart(attempt: Int) {
+        guard let controller = controller else { return }
+        if controller.isPictureInPictureActive {
+            isRunning = true
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self = self, let controller = self.controller else { return }
-            if controller.isPictureInPictureActive {
-                self.isRunning = true
-                return
-            }
-            if controller.canStartPictureInPicture {
-                controller.startPictureInPicture()
-                self.verifyStarted(after: 1.2, attempt: 0)
-            } else {
-                self.waitForReady(attempt: attempt + 1)
-            }
+        if attempt >= 12 {
+            lastError = "系统一直没让画中画起窗（可能被系统或设备限制）"
+            return
         }
-    }
-
-    /// 起了之后确认一下是不是真的起来了
-    private func verifyStarted(after seconds: Double, attempt: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+        controller.startPictureInPicture()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self = self, let controller = self.controller else { return }
             if controller.isPictureInPictureActive {
                 self.isRunning = true
                 self.lastError = nil
-                return
-            }
-            if attempt >= 2 {
-                self.lastError = "调用起窗后系统没反应（canStart=\(controller.canStartPictureInPicture)）"
-                return
-            }
-            if controller.canStartPictureInPicture {
-                controller.startPictureInPicture()
-                self.verifyStarted(after: 1.2, attempt: attempt + 1)
             } else {
-                self.waitForReady(attempt: 0)
+                self.attemptStart(attempt: attempt + 1)
             }
         }
     }
+
 
     func stop() {
         controller?.stopPictureInPicture()
